@@ -1,0 +1,203 @@
+// City Protect: Monster Siege
+// Tutorial + renamed game
+// A simple browser game where you upgrade your army, defend the city from monsters,
+// and battle rival commanders (AI players). Fully self-contained React app.
+
+import { useState, useEffect } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { Sword, Shield, Flame, Users, Coins, Trophy } from "lucide-react";
+
+function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+
+const MONSTER_TYPES = [
+  { name: "Titan Brute", hp: 120, atk: 12, gold: 25 },
+  { name: "Void Serpent", hp: 90, atk: 16, gold: 28 },
+  { name: "Iron Golem", hp: 150, atk: 10, gold: 35 },
+  { name: "Sky Devourer", hp: 80, atk: 18, gold: 30 },
+];
+
+export default function CityProtect() {
+  const [showTutorial, setShowTutorial] = useState(true);
+  const [cityHP, setCityHP] = useState(200);
+  const [tutorialStep, setTutorialStep] = useState(0);
+  const [gold, setGold] = useState(50);
+  const [wave, setWave] = useState(1);
+  const [army, setArmy] = useState({ infantry: 10, archers: 5, tanks: 1 });
+  const [upgrades, setUpgrades] = useState({ atk: 1, def: 1, morale: 1 });
+  const [monster, setMonster] = useState(null);
+  const [log, setLog] = useState([]);
+  const [rival, setRival] = useState({ name: "Rival Commander", power: 60, hp: 120 });
+  const [gameOver, setGameOver] = useState(false);
+  const [wins, setWins] = useState(0);
+  const [healsLeft, setHealsLeft] = useState(3);
+
+  useEffect(() => { spawnMonster(); }, [wave]);
+
+  function spawnMonster() {
+    const m = MONSTER_TYPES[rand(0, MONSTER_TYPES.length - 1)];
+    setMonster({ ...m, maxHp: m.hp });
+    addLog(`Wave ${wave}: A ${m.name} attacks the city!`);
+  }
+
+  function addLog(text) { setLog((l) => [text, ...l].slice(0, 6)); }
+
+  function armyPower() {
+    const base = army.infantry * 2 + army.archers * 3 + army.tanks * 10;
+    return Math.floor(base * upgrades.atk * upgrades.morale);
+  }
+
+  function defend() {
+    if (!monster || gameOver) return;
+    if (tutorialStep < 5 && showTutorial) return; // wait until tutorial ends
+
+    const dmgToMonster = armyPower();
+    const dmgToCity = Math.max(0, monster.atk * upgrades.def - rand(0, 6));
+
+    const newHp = monster.hp - dmgToMonster;
+    setMonster({ ...monster, hp: newHp });
+    setCityHP((hp) => Math.max(0, hp - dmgToCity));
+    addLog(`Your army hits for ${dmgToMonster}. City takes ${dmgToCity}.`);
+
+    if (newHp <= 0) {
+      const reward = monster.gold + rand(5, 15);
+      const nextWave = wave + 1;
+      setGold((g) => g + reward);
+      setWave(nextWave);
+      setWins((w) => w + 1);
+      addLog(`Monster defeated! You gained ${reward} gold.`);
+
+      // Every 3 waves, give a free heal
+      if (nextWave % 3 === 0) {
+        setHealsLeft((h) => h + 1);
+        addLog("Medical supplies arrived! +1 Heal");
+      }
+
+      if (wave % 3 === 0) spawnRival();
+    }
+
+    if (cityHP - dmgToCity <= 0) setGameOver(true);
+  }
+
+  function spawnRival() {
+    const p = 50 + wave * 10;
+    setRival({ name: "Rival Commander", power: p, hp: 120 + wave * 10 });
+    addLog("A rival commander challenges you to a battle!");
+  }
+
+  function battleRival() {
+    if (tutorialStep < 5 && showTutorial) return;
+
+    const your = armyPower();
+    const rivalHit = rand(10, rival.power);
+    const yourHit = rand(10, your);
+    const newHp = rival.hp - yourHit;
+    setRival({ ...rival, hp: newHp });
+    addLog(`You hit the rival for ${yourHit}. Rival hits for ${rivalHit}.`);
+    setCityHP((hp) => Math.max(0, hp - rivalHit));
+    if (newHp <= 0) { setGold((g) => g + 40); setWins((w) => w + 2); addLog("Rival defeated! +40 gold"); }
+  }
+
+  function buy(unit, cost) {
+    if (gold < cost) return;
+    setGold((g) => g - cost);
+    setArmy((a) => ({ ...a, [unit]: a[unit] + 1 }));
+  }
+
+  function healCity() {
+    if (gold < 20 || healsLeft <= 0) return;
+    setGold((g) => g - 20);
+    setHealsLeft((h) => h - 1);
+    setCityHP((hp) => Math.min(200, hp + 60));
+    addLog("Medic team healed the city for +60 HP!");
+  }
+
+  function upgrade(stat, cost) {
+    if (gold < cost) return;
+    setGold((g) => g - cost);
+    setUpgrades((u) => ({ ...u, [stat]: +(u[stat] + 0.2).toFixed(1) }));
+  }
+
+  if (showTutorial) return (
+    <div className="p-6 max-w-3xl mx-auto">
+      <h1 className="text-3xl font-bold mb-4">City Protect: Tutorial</h1>
+      <Card className="mb-4"><CardContent className="p-4">
+        {tutorialStep === 0 && <p>Welcome Commander! Your job is to protect the city from giant monsters.</p>}
+        {tutorialStep === 1 && <p>This is your City HP. If it reaches 0, you lose the game.</p>}
+        {tutorialStep === 2 && <p>Click “Defend City” to attack the monster using your army.</p>}
+        {tutorialStep === 3 && <p>Use gold to buy more soldiers and upgrades to become stronger.</p>}
+        {tutorialStep === 4 && <p>Every few waves, a Rival Commander will attack you. Defeat them to earn big rewards!</p>}
+        {tutorialStep === 5 && <p>Good luck, Commander! The city is counting on you.</p>}
+        <Button className="mt-4" onClick={() => tutorialStep < 5 ? setTutorialStep(tutorialStep + 1) : setShowTutorial(false)}>Next</Button>
+      </CardContent></Card>
+    </div>
+  );
+
+  if (gameOver) return (
+    <div className="p-6 text-center">
+      <h1 className="text-3xl font-bold mb-4">City Fallen</h1>
+      <p className="mb-4">Waves Survived: {wave - 1} | Wins: {wins}</p>
+      <Button onClick={() => location.reload()}>Restart</Button>
+    </div>
+  );
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-4">
+      <Card className="md:col-span-2">
+        <CardContent className="p-4">
+          <h1 className="text-2xl font-bold mb-2">City Defenders: Monster Siege</h1>
+          <div className="flex gap-4 mb-3 items-center">
+            <Shield /> City HP <Progress value={(cityHP / 200) * 100} className="w-48" /> {cityHP}
+            <Coins /> {gold}
+            <Trophy /> Wins: {wins}
+          </div>
+
+          {monster && (
+            <div className="mb-3 p-3 border rounded">
+              <h2 className="font-semibold">{monster.name}</h2>
+              <Progress value={(monster.hp / monster.maxHp) * 100} className="w-full mb-2" />
+              <div>HP: {monster.hp} / {monster.maxHp} | ATK: {monster.atk}</div>
+              <Button className="mt-2" onClick={defend}><Sword className="mr-2" /> Defend City</Button>
+            </div>
+          )}
+
+          <div className="p-3 border rounded mb-3">
+            <div className="flex gap-2 mb-2">
+              <Button onClick={healCity} disabled={healsLeft <= 0 || gold < 20}>Heal City (20g)</Button>
+              <div>Heals Left: {healsLeft}</div>
+            </div>
+            <h2 className="font-semibold flex items-center gap-2"><Users /> Rival Battle</h2>
+            <div>Rival Power: {rival.power} | HP: {rival.hp}</div>
+            <Button className="mt-2" onClick={battleRival}>Battle Rival</Button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <Button onClick={() => buy("infantry", 10)}>+ Infantry (10g)</Button>
+            <Button onClick={() => buy("archers", 15)}>+ Archers (15g)</Button>
+            <Button onClick={() => buy("tanks", 40)}>+ Tank (40g)</Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="p-4">
+          <h2 className="font-bold mb-2">Upgrades</h2>
+          <Button className="w-full mb-2" onClick={() => upgrade("atk", 30)}><Flame className="mr-2" /> Attack + (30g)</Button>
+          <Button className="w-full mb-2" onClick={() => upgrade("def", 30)}><Shield className="mr-2" /> Defense + (30g)</Button>
+          <Button className="w-full mb-2" onClick={() => upgrade("morale", 30)}><Users className="mr-2" /> Morale + (30g)</Button>
+
+          <h2 className="font-bold mt-4">Army</h2>
+          <div>Infantry: {army.infantry}</div>
+          <div>Archers: {army.archers}</div>
+          <div>Tanks: {army.tanks}</div>
+          <div className="mt-2">Power: {armyPower()}</div>
+
+          <h2 className="font-bold mt-4">Battle Log</h2>
+          <ul className="text-sm space-y-1">{log.map((l,i)=>(<li key={i}>• {l}</li>))}</ul>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
